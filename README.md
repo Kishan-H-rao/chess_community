@@ -2,6 +2,7 @@
 
 A professional-grade tournament management platform designed for IPL-style chess leagues. This system handles everything from community organization and team drafting to real-time weighted leaderboard calculations.
 
+
 ## 🚀 Project Overview
 
 This project leverages **Flutter** for a high-performance mobile experience and **Supabase** (PostgreSQL) for a robust, "logic-heavy" backend. Unlike standard tournament managers, this engine uses database-level triggers to handle complex chess scoring rules automatically.
