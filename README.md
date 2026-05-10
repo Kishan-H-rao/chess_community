@@ -1,62 +1,208 @@
-# ♟️ Chess League Engine (Flutter + Supabase)
+# ♟️ Chess Community - Flutter + Supabase + Clean Architecture
 
-A professional-grade tournament management platform designed for IPL-style chess leagues. This system handles everything from community organization and team drafting to real-time weighted leaderboard calculations.
+A production-ready Flutter application for managing chess tournaments and communities, built with Clean Architecture principles and the latest 2026 standards.
 
+## 🚀 Quick Start
 
-## 🚀 Project Overview
+### Prerequisites
+- Flutter SDK 3.19.0 or higher
+- Dart SDK
+- Supabase account and project
 
-This project leverages **Flutter** for a high-performance mobile experience and **Supabase** (PostgreSQL) for a robust, "logic-heavy" backend. Unlike standard tournament managers, this engine uses database-level triggers to handle complex chess scoring rules automatically.
+### Setup Instructions
 
-## ✨ Key Features
+#### 1. Install Dependencies
+```bash
+flutter pub get
+```
 
-- **Hierarchical Organization:** Structure data by Community ➡️ Tournament ➡️ Match ➡️ Individual Games.
-- **Weighted Board Scoring:** Support for board-specific weights (e.g., Board 1 wins are worth more than Board 4) handled via SQL Triggers.
-- **Dual-Platform Integration:** Support for both Lichess and Chess.com profile verification.
-- **Real-time Standings:** Live leaderboard updates using Supabase Realtime—no page refreshes required.
-- **Staff/Member Roles:** Secure organization with specific permissions for Creators, Organizers, and Players.
-- **Integrity Protection:** Strict database constraints to prevent "sandbagging," double-registrations, and score tampering.
+#### 2. Configure Environment Variables
+Create a `.env` file in the project root:
 
-## 🏗️ Tech Stack
+```env
+SUPABASE_URL=https://hnxvyyjugoodsnvzhjxy.supabase.co
+SUPABASE_ANON_KEY=your_public_anon_key_here
+```
 
-- **Frontend:** Flutter (Dart)
-- **Backend:** Supabase (PostgreSQL, Auth, Realtime, RLS)
-- **State Management:** Optimized for Stream-based architecture.
+**⚠️ Important:** Do NOT commit `.env` to GitHub. It's already in `.gitignore`.
 
-## 📊 Database Architecture (The "Source of Truth")
+#### 3. Run the App
+```bash
+flutter run
+```
 
-The system is built on a relational drill-down architecture:
+## 📁 Project Structure
 
-- **`profiles`**: User identity with platform handles.
-- **`communities`**: The parent organization/club.
-- **`tournaments`**: Specific seasons/events with custom `rules_config` (JSONB).
-- **`teams`**: Team rosters and cached standing statistics.
-- **`matches`**: Team-vs-Team pairings.
-- **`individual_games`**: Granular board results (Board 1, 2, 3, etc.).
+Clean Architecture with three main layers:
 
-## ⚡ Automated Backend Logic
+```
+lib/
+├── core/
+│   ├── errors/          # Failure classes for error handling
+│   ├── constants/       # App-wide constants
+│   └── service_locator.dart  # Dependency Injection setup
+├── data/
+│   ├── datasources/     # Supabase API calls (Remote Data)
+│   ├── models/          # JSON serializable data models
+│   └── repositories/    # Repository implementations
+├── domain/
+│   ├── entities/        # Business logic entities
+│   ├── repositories/    # Repository interfaces
+│   └── usecases/        # Business logic (Use Cases)
+├── presentation/
+│   ├── cubits/          # State management (Flutter BLoC)
+│   ├── pages/           # Full-screen widgets
+│   └── widgets/         # Reusable UI components
+└── main.dart            # App entry point & Initialization
+```
 
-This project shifts heavy computation from the Flutter app to the Database:
+## 🔐 Authentication Flow
 
-1. **Auto-Enrollment Trigger:** Automatically assigns a community creator as an "Organizer" and an "Approved Member."
-2. **Match Finalizer:** Monitors individual board statuses; marks a match "Completed" only when all boards are closed.
-3. **Weighted Leaderboard Trigger:** Automatically calculates team points by multiplying board scores (1.0, 0.5, 0) by the board's specific weight defined in the tournament rules.
+### 1. **Initialization** (`main.dart`)
+- Load `.env` environment variables
+- Initialize Supabase with PKCE auth flow
+- Setup Service Locator (Dependency Injection)
+- Check current session before first frame
 
-## 🛡️ Security & RLS
+### 2. **Login**
+```
+User Input → LoginPage → AuthCubit.login() 
+  → LoginUseCase → AuthRepository 
+    → AuthRemoteDataSource (Supabase) 
+      → Returns UserEntity → AuthCubit emits AuthAuthenticated
+```
 
-Security is handled at the row level (RLS):
+### 3. **Session Persistence**
+- On app startup, `AuthCubit.checkSession()` verifies if user is logged in
+- If session exists, navigate to `HomePage`
+- If not, show `LoginPage`
 
-- **Public Access:** Standings and match results are publicly viewable.
-- **Private Access:** Only approved members can view the full community roster.
-- **Write Access:** Only authenticated creators/staff can modify tournament rules or verify scores.
+## � Supabase Tables Required
 
-## 🛠️ Getting Started
+Ensure these tables exist in your Supabase project:
 
-1. **Supabase Setup:** Execute the provided SQL schema script in the Supabase SQL Editor to initialize tables, enums, and triggers.
-2. **Flutter Setup:** Add the `supabase_flutter` package and initialize with your project URL and Anon Key.
-3. **Environment Variables:** Configure `.env` with your Supabase credentials.
+### `profiles`
+```sql
+id (UUID, PK, FK to auth.users)
+email (TEXT)
+full_name (TEXT, nullable)
+created_at (TIMESTAMP, DEFAULT: now())
+```
+
+### `communities`
+```sql
+id (UUID, PK)
+name (TEXT)
+slug (TEXT, UNIQUE)
+owner_id (UUID, FK to profiles)
+created_at (TIMESTAMP, DEFAULT: now())
+```
+
+### `community_members`
+```sql
+id (UUID, PK)
+community_id (UUID, FK to communities)
+user_id (UUID, FK to profiles)
+role (TEXT) -- 'admin', 'member'
+created_at (TIMESTAMP, DEFAULT: now())
+```
+
+### `tournaments`
+```sql
+id (UUID, PK)
+community_id (UUID, FK to communities)
+name (TEXT)
+created_at (TIMESTAMP, DEFAULT: now())
+```
+
+### `teams`
+```sql
+id (UUID, PK)
+tournament_id (UUID, FK to tournaments)
+name (TEXT)
+total_points (INT, DEFAULT: 0)
+created_at (TIMESTAMP, DEFAULT: now())
+```
+
+### `individual_games`
+```sql
+id (UUID, PK)
+tournament_id (UUID, FK to tournaments)
+player_a_id (UUID, FK to profiles)
+player_b_id (UUID, FK to profiles)
+status (TEXT) -- 'pending', 'completed'
+score_a (INT, nullable)
+score_b (INT, nullable)
+created_at (TIMESTAMP, DEFAULT: now())
+```
+
+## 🛠️ Core Technologies
+
+| Layer | Tool | Version |
+|-------|------|---------|
+| Backend | Supabase | 2.6.0 |
+| State Management | Flutter BLoC | 8.1.6 |
+| Dependency Injection | GetIt | 7.7.0 |
+| Functional Programming | Dartz | 0.10.1 |
+| Data Modeling | Freezed | 2.5.2 |
+| Serialization | JSON Serializable | 6.8.0 |
+| Environment | flutter_dotenv | 5.1.0 |
+
+## 🚦 Testing the Auth Flow
+
+### Step 1: Start the App
+```bash
+flutter run
+```
+
+### Step 2: Create an Account
+- Click "Sign up"
+- Enter email, password, and full name
+- Submit form
+
+### Step 3: Verify Profile Created
+- Check Supabase `profiles` table
+- Confirm `id`, `email`, and `full_name` exist
+
+### Step 4: Log Out & Log Back In
+- Click logout
+- Use the same credentials to log in
+- App should restore session automatically
+
+## 📝 Project Milestones
+
+- [x] **Phase 1:** Clean Architecture scaffolding with Auth Cubit
+- [x] **Phase 2:** Login/SignUp flow with Supabase integration
+- [ ] **Phase 3:** Community creation and membership
+- [ ] **Phase 4:** Tournament creation and team management
+- [ ] **Phase 5:** Live leaderboard with real-time updates
+- [ ] **Phase 6:** Match result submission and scoring
+
+## 🐛 Debugging Tips
+
+- **Enable Supabase Logs:**
+  ```dart
+  // In main.dart, after Supabase.initialize()
+  Supabase.instance.client.removeAllChannels();
+  ```
+
+- **Clear Build Cache:**
+  ```bash
+  flutter clean && flutter pub get
+  ```
+
+- **Check Session State:**
+  In `AuthCubit.checkSession()`, the cubit verifies the active session and navigates accordingly.
+
+## 📚 Resources
+
+- [Flutter Documentation](https://flutter.dev/docs)
+- [Supabase Flutter SDK](https://supabase.com/docs/reference/flutter/introduction)
+- [Clean Architecture Guide](https://resocoder.com/flutter-clean-architecture)
+- [Flutter BLoC Library](https://bloclibrary.dev)
+- [Dartz Functional Programming](https://pub.dev/packages/dartz)
 
 ---
 
-**This project is ready for the Flutter development phase.** All business logic and data integrity rules are safely locked in the backend.
-
-**Does this summary accurately capture all the technical layers we've built, or should we add a section on the "Fair Play" rating constraints?**
+**Created for Chess Community 2026**  
+*Building the platform for competitive chess management with Clean Architecture.*
